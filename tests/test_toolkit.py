@@ -310,8 +310,8 @@ class StandaloneSkillTests(unittest.TestCase):
         self.assertEqual([item["skill"] for item in result["skills"]], sorted(toolkit.SKILLS))
         self.assertEqual(result["files"], sum(item["files"] for item in result["skills"]))
         for item in result["skills"]:
-            archive_path = Path(item["archive"])
-            self.assertEqual(archive_path, output / f"{item['skill']}.zip")
+            archive_path = Path(item["archive"]).resolve()
+            self.assertEqual(archive_path, (output / f"{item['skill']}.zip").resolve())
             with zipfile.ZipFile(archive_path) as archive:
                 names = archive.namelist()
                 self.assertEqual(names[0], "SKILL.md")
@@ -337,7 +337,8 @@ class StandaloneSkillTests(unittest.TestCase):
 
     def test_packaging_refuses_leaks_before_writing(self):
         cases = (("Clip copied from C:" + "/Users/someone/private/clip.mp4", "credential"),
-                 ("Run python {0}/toolkit.py".format(bash_path(self.base / "repo")), "Absolute installation path"))
+                 ("Run python {0}/toolkit.py".format(
+                     bash_path(Path(self.base / "repo").resolve())), "Absolute installation path"))
         for body, message in cases:
             repo = self.fixture(body)
             with patch.object(toolkit, "SKILLS", ("ahill-test",)), \
