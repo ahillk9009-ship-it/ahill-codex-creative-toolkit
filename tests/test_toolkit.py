@@ -1,6 +1,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +14,14 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+import fill_handoff
 import toolkit
+
+
+def bash_path(path):
+    # Git Bash on Windows accepts forward slashes with a drive letter.
+    return str(path).replace(os.sep, "/").replace("\\", "/")
 
 
 class ToolkitTests(unittest.TestCase):
@@ -272,6 +281,256 @@ class ToolkitTests(unittest.TestCase):
                                    capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(completed.returncode, 1)
         self.assertIn("error", json.loads(completed.stderr))
+
+
+class StandaloneSkillTests(unittest.TestCase):
+    """v0.1.3: one self-contained ZIP per skill for skill marketplaces."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="ahill-package-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+
+    @staticmethod
+    def linked_paths(text):
+        found = set()
+        for match in re.findall(r"\./([A-Za-z0-9_][A-Za-z0-9_./-]*)", text):
+            found.add(match.rstrip(".,);\"'"))
+        return found
+
+    def fixture(self, body, name="ahill-test", bundles=()):
+        repo = self.base / "repo"
+        toolkit.atomic_write(repo / "skills" / name / "SKILL.md",
+                             f"---\nname: {name}\ndescription: fixture\n---\n\n{body}\n")
+        return repo
+
+    def test_each_skill_becomes_a_standalone_zip(self):
+        output = self.base / "dist" / "skills"
+        result = toolkit.package_skills(output, root=ROOT)
+        self.assertEqual([item["skill"] for item in result["skills"]], sorted(toolkit.SKILLS))
+        self.assertEqual(result["files"], sum(item["files"] for item in result["skills"]))
+        for item in result["skills"]:
+            archive_path = Path(item["archive"]).resolve()
+            self.assertEqual(archive_path, (output / f"{item['skill']}.zip").resolve())
+            with zipfile.ZipFile(archive_path) as archive:
+                names = archive.namelist()
+                self.assertEqual(names[0], "SKILL.md")
+                self.assertEqual(item["files"], len(names))
+                self.assertEqual(item["bytes"], archive_path.stat().st_size)
+                text = archive.read("SKILL.md").decode("utf-8")
+                self.assertNotIn("{{TOOLKIT_ROOT}}", text)
+                self.assertNotIn(ROOT.as_posix(), text)
+                self.assertIn("name: " + item["skill"], text.split("---")[1])
+                for relative in toolkit.SKILL_BUNDLES[item["skill"]]:
+                    self.assertIn(relative, names)
+                # Every `.`-relative link in the packaged SKILL.md must resolve.
+                for relative in self.linked_paths(text):
+                    self.assertIn(relative, names, f"{item['skill']} links to missing {relative}")
+                self.assertFalse(any("node_modules" in n or "private" in n or "__pycache__" in n
+                                     for n in names))
+
+    def test_packaging_is_byte_identical_on_rerun(self):
+        first = toolkit.package_skills(self.base / "out", root=ROOT)
+        second = toolkit.package_skills(self.base / "out", root=ROOT)
+        self.assertEqual([item["sha256"] for item in first["skills"]],
+                         [item["sha256"] for item in second["skills"]])
+
+    def test_packaging_refuses_leaks_before_writing(self):
+        cases = (("Clip copied from C:" + "/Users/someone/private/clip.mp4", "credential"),
+                 ("Run python {0}/toolkit.py".format(
+                     bash_path(Path(self.base / "repo").resolve())), "Absolute installation path"))
+        for body, message in cases:
+            repo = self.fixture(body)
+            with patch.object(toolkit, "SKILLS", ("ahill-test",)), \
+                    patch.object(toolkit, "SKILL_BUNDLES", {"ahill-test": ()}):
+                with self.assertRaises(ValueError) as caught:
+                    toolkit.package_skills(self.base / "out", root=repo)
+            self.assertIn(message, str(caught.exception))
+            self.assertFalse((self.base / "out").exists())
+
+    def test_packaging_reports_missing_bundled_asset(self):
+        repo = self.fixture("See docs/MISSING.md")
+        with patch.object(toolkit, "SKILLS", ("ahill-test",)), \
+                patch.object(toolkit, "SKILL_BUNDLES", {"ahill-test": ("docs/MISSING.md",)}):
+            with self.assertRaisesRegex(ValueError, "Missing bundled asset"):
+                toolkit.package_skills(self.base / "out", root=repo)
+
+    def test_packaging_reports_frontmatter_mismatch(self):
+        repo = self.base / "repo"
+        toolkit.atomic_write(repo / "skills" / "ahill-test" / "SKILL.md",
+                             "---\nname: another-skill\ndescription: fixture\n---\n\nBody\n")
+        with patch.object(toolkit, "SKILLS", ("ahill-test",)), \
+                patch.object(toolkit, "SKILL_BUNDLES", {"ahill-test": ()}):
+            with self.assertRaisesRegex(ValueError, "Frontmatter name mismatch"):
+                toolkit.package_skills(self.base / "out", root=repo)
+
+
+    def test_release_manifest_tracks_new_files(self):
+        listed = json.loads((ROOT / "release-files.json").read_text(encoding="utf-8"))["files"]
+        for relative in ("setup.sh", "scripts/fill_handoff.py",
+                         "templates/examples/shorts-vlog-brief.md",
+                         "templates/examples/shorts-vlog-handoff.json"):
+            self.assertIn(relative, listed)
+            self.assertTrue((ROOT / relative).is_file(), relative)
+        self.assertEqual(toolkit.release_issues(), [])
+
+
+class HandoffHelperTests(unittest.TestCase):
+    PROBE = {
+        "streams": [
+            {"codec_type": "video", "width": 1920, "height": 1080, "avg_frame_rate": "30000/1001",
+             "r_frame_rate": "30/1", "color_space": "bt709", "duration": "12.512"},
+            {"codec_type": "audio", "sample_rate": "48000"},
+        ],
+        "format": {"duration": "12.512000"},
+    }
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="ahill-handoff-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+
+    def test_parse_extracts_measured_values(self):
+        result = fill_handoff.parse_ffprobe_json(json.dumps(self.PROBE))
+        self.assertEqual(result["width"], 1920)
+        self.assertEqual(result["height"], 1080)
+        self.assertEqual(result["fps"], {"numerator": 30000, "denominator": 1001})
+        self.assertEqual(result["duration_seconds"], 12.512)
+        self.assertEqual(result["color_space"], "bt709")
+        self.assertEqual(result["audio_sample_rate"], 48000)
+
+    def test_missing_streams_and_fields_stay_null(self):
+        result = fill_handoff.parse_ffprobe_json({"streams": [{"codec_type": "video", "width": 1080,
+                                                               "height": 1920, "color_space": "unknown"}],
+                                                  "format": {}})
+        self.assertIsNone(result["fps"])
+        self.assertIsNone(result["duration_seconds"])
+        self.assertIsNone(result["color_space"])
+        self.assertIsNone(result["audio_sample_rate"])
+        self.assertEqual(fill_handoff.parse_ffprobe_json("{\"streams\": []}"),
+                         {"width": None, "height": None, "fps": None, "duration_seconds": None,
+                          "color_space": None, "audio_sample_rate": None})
+
+    def test_frame_rate_falls_back_to_real_rate(self):
+        probe = {"streams": [{"codec_type": "video", "avg_frame_rate": "0/0", "r_frame_rate": "25/1"}]}
+        self.assertEqual(fill_handoff.parse_ffprobe_json(probe)["fps"], {"numerator": 25, "denominator": 1})
+        probe["streams"][0] = {"codec_type": "video", "avg_frame_rate": "30000/1001"}
+        self.assertEqual(fill_handoff.parse_ffprobe_json(probe)["fps"],
+                         {"numerator": 30000, "denominator": 1001})
+        probe["streams"][0] = {"codec_type": "video", "avg_frame_rate": "0/0", "r_frame_rate": "0/0"}
+        self.assertIsNone(fill_handoff.parse_ffprobe_json(probe)["fps"])
+
+    def test_invalid_payloads_are_rejected(self):
+        for payload in ("", "not json", "[1, 2]", {"streams": "video"}, 42):
+            with self.assertRaises(ValueError):
+                fill_handoff.parse_ffprobe_json(payload)
+
+    def test_build_handoff_keeps_template_shape_and_unverified_checks(self):
+        template = json.loads((ROOT / "templates" / "handoff.json").read_text(encoding="utf-8"))
+        handoff = fill_handoff.build_handoff(json.dumps(self.PROBE), template, "sample-shorts-vlog")
+        self.assertEqual(list(handoff), list(template))
+        self.assertEqual(handoff["project_slug"], "sample-shorts-vlog")
+        self.assertEqual(handoff["verification"], {"metadata": False, "visual": False, "audio_listened": False})
+        self.assertIsNone(handoff["editable_master"])
+        self.assertIsNone(handoff["alpha_required"])
+        # The template passed in is never mutated.
+        self.assertIsNone(template["width"])
+
+    def test_cli_fills_handoff_from_saved_probe(self):
+        probe = self.base / "probe.json"
+        probe.write_text(json.dumps(self.PROBE), encoding="utf-8")
+        output = self.base / "project" / "handoff.json"
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "fill_handoff.py"), "--probe", str(probe),
+             "--template", str(ROOT / "templates" / "handoff.json"), "--slug", "sample-shorts-vlog",
+             "--output", str(output)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        written = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual((written["width"], written["height"]), (1920, 1080))
+        self.assertEqual(written["fps"], {"numerator": 30000, "denominator": 1001})
+        self.assertFalse(written["verification"]["metadata"])
+        self.assertIn("width", json.loads(completed.stdout)["measured"])
+
+    def test_cli_reports_invalid_probe(self):
+        probe = self.base / "probe.json"
+        probe.write_text("{", encoding="utf-8")
+        completed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "fill_handoff.py"), "--probe", str(probe)],
+            capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("error", json.loads(completed.stderr))
+
+    @unittest.skipUnless(shutil.which("ffprobe") and shutil.which("ffmpeg"), "ffmpeg/ffprobe not installed")
+    def test_probe_media_reads_a_generated_clip(self):
+        media = self.base / "clip.mp4"
+        made = subprocess.run(
+            [shutil.which("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+             "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25",
+             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100", "-t", "1",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(media)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if made.returncode != 0 or not media.exists():
+            self.skipTest("ffmpeg could not encode the fixture: " + (made.stderr or "")[:160])
+        result = fill_handoff.parse_ffprobe_json(fill_handoff.probe_media(media))
+        self.assertEqual((result["width"], result["height"]), (320, 240))
+        self.assertEqual(result["fps"], {"numerator": 25, "denominator": 1})
+        self.assertEqual(result["audio_sample_rate"], 44100)
+        self.assertIsNotNone(result["duration_seconds"])
+
+
+class SetupScriptTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="ahill-setup-")
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        self.script = ROOT / "setup.sh"
+        self.bash = shutil.which("bash") or shutil.which("bash.exe")
+
+    def require_bash(self):
+        if not self.bash:
+            self.skipTest("bash is not available on this machine")
+        return self.bash
+
+    def run_script(self, *arguments):
+        return subprocess.run([self.require_bash(), bash_path(self.script), *arguments],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+    def test_installer_exists_and_parses(self):
+        self.assertTrue(self.script.is_file())
+        self.assertTrue(os.access(self.script, os.R_OK))
+        completed = subprocess.run([self.require_bash(), "-n", bash_path(self.script)],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        text = self.script.read_text(encoding="utf-8")
+        for option in ("--profile", "--target", "--skills-home", "--dry-run", "toolkit.py"):
+            self.assertIn(option, text)
+
+    def test_dry_run_prints_the_plan_and_writes_nothing(self):
+        target, skills = self.base / "toolkit", self.base / "skills"
+        completed = self.run_script("--profile", "research", "--target", bash_path(target),
+                                    "--skills-home", bash_path(skills), "--dry-run")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        plan = json.loads(completed.stdout)
+        self.assertTrue(plan["dry_run"])
+        self.assertEqual(plan["skills"], ["ahill-research-browser", "ahill-work-memory"])
+        self.assertFalse(target.exists())
+        self.assertFalse(skills.exists())
+
+    def test_unknown_profile_fails_before_installing(self):
+        completed = self.run_script("--profile", "bogus", "--target", bash_path(self.base / "toolkit"))
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("Unknown profile", completed.stderr)
+        self.assertFalse((self.base / "toolkit").exists())
+
+    def test_install_runs_and_rewrites_toolkit_root(self):
+        target, skills = self.base / "toolkit", self.base / "skills"
+        completed = self.run_script("--profile", "core", "--target", bash_path(target),
+                                    "--skills-home", bash_path(skills))
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout)["state"], "complete")
+        installed = (skills / "ahill-work-memory" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn("{{TOOLKIT_ROOT}}", installed)
+        self.assertIn(target.resolve().as_posix(), installed)
 
 
 if __name__ == "__main__":

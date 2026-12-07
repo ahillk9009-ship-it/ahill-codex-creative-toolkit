@@ -22,6 +22,13 @@ python toolkit.py doctor
 
 0.1.2는 파일 복사 전에 설치 진행 기록을 저장합니다. 파일 쓰기 오류나 중단이 발생하면 같은 설치 명령을 다시 실행해 이어갈 수 있습니다. 중단 뒤 사용자가 따로 수정한 파일은 덮어쓰지 않습니다. 0.1.0에서 이미 실패해 진행 기록이 없는 폴더는 자동으로 인수하지 않습니다.
 
+macOS·Linux에서는 `setup.ps1`과 같은 프로필을 쓰는 `setup.sh`를 사용할 수 있습니다. 먼저 `--dry-run`으로 계획을 확인하세요.
+
+```bash
+./setup.sh --profile full --dry-run
+./setup.sh --profile full
+```
+
 ```powershell
 # 사용자 지정 위치 예시
 python toolkit.py install --profile adobe --target "$HOME/Tools/ahill-toolkit" --skills-home "$HOME/.agents/skills"

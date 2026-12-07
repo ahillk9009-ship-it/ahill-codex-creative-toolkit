@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ from datetime import datetime, timezone
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 PROFILES = {
     "core": ["ahill-work-memory"],
     "research": ["ahill-work-memory", "ahill-research-browser"],
@@ -24,6 +25,26 @@ PROFILES = {
     "design": ["ahill-work-memory", "ahill-creative-handoff"],
     "full": ["ahill-work-memory", "ahill-research-browser", "ahill-adobe-editing", "ahill-creative-handoff"],
 }
+SKILLS = ("ahill-adobe-editing", "ahill-creative-handoff", "ahill-research-browser", "ahill-work-memory")
+# Standalone packaging: each skill carries only the files its SKILL.md points at.
+# Paths are kept as they are in the repository so `{{TOOLKIT_ROOT}}` can become
+# `.` and every link resolves inside the unzipped skill folder.
+SKILL_BUNDLES = {
+    "ahill-adobe-editing": ("docs/ADOBE.md", "docs/en/ADOBE.md"),
+    "ahill-creative-handoff": ("scripts/fill_handoff.py", "templates/AGENTS.md", "templates/edit-brief.md",
+                               "templates/handoff.json", "templates/examples/shorts-vlog-brief.md",
+                               "templates/examples/shorts-vlog-handoff.json", "toolkit.py"),
+    "ahill-research-browser": ("docs/RESEARCH.md", "docs/en/RESEARCH.md"),
+    "ahill-work-memory": ("docs/MEMORY.md", "docs/en/MEMORY.md", "memory/locking.py", "memory/memory.py",
+                          "memory/prepare_model.py", "memory/requirements-semantic.txt"),
+}
+FORBIDDEN_PARTS = {"node_modules", "__pycache__", ".venv", "private", "work-memory", "backups"}
+BINARY_SUFFIXES = {".db", ".sqlite3", ".mp4", ".mov", ".psd", ".prproj", ".log", ".bak", ".ccx"}
+SECRET_PATTERNS = (
+    re.compile(r"(?i)(?:sk-(?:proj-)?[A-Za-z0-9_-]{24,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"),
+    re.compile(r"(?i)[A-Z]:[/\\]+Users[/\\]+(?!<|\$|\{)[^/\\\s\"']+[/\\]"),
+    re.compile(r"(?i)-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----"),
+)
 
 
 def encode(value):
@@ -306,28 +327,87 @@ def new_project(destination):
     return {"project": str(destination), "folders": 9}
 
 
+def text_issues(relative, text):
+    """Shared leak check for release files and packaged skill ZIPs."""
+    if any(pattern.search(text) for pattern in SECRET_PATTERNS):
+        return [f"Potential private path or credential: {relative}"]
+    return []
+
+
 def release_issues(root=ROOT):
     issues = []
-    forbidden_parts = {"node_modules", "__pycache__", ".venv", "private", "work-memory", "backups"}
-    secret_patterns = [
-        re.compile(r"(?i)(?:sk-(?:proj-)?[A-Za-z0-9_-]{24,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"),
-        re.compile(r"(?i)[A-Z]:[/\\]+Users[/\\]+(?!<|\$|\{)[^/\\\s\"']+[/\\]"),
-        re.compile(r"(?i)-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----"),
-    ]
     for path in public_paths(root):
         rel = path.relative_to(root)
-        if path.is_symlink() or any(part in forbidden_parts for part in rel.parts):
+        if path.is_symlink() or any(part in FORBIDDEN_PARTS for part in rel.parts):
             issues.append(f"Disallowed release path: {rel}")
             continue
         if not path.is_file():
             issues.append(f"Missing release file: {rel}")
             continue
-        if path.suffix.lower() in {".db", ".sqlite3", ".mp4", ".mov", ".psd", ".prproj", ".log", ".bak", ".ccx"}:
+        if path.suffix.lower() in BINARY_SUFFIXES:
             issues.append(f"Private/binary artifact: {rel}")
-        text = path.read_text(encoding="utf-8")
-        if any(pattern.search(text) for pattern in secret_patterns):
-            issues.append(f"Potential private path or credential: {rel}")
+        issues.extend(text_issues(rel.as_posix(), path.read_text(encoding="utf-8")))
     return issues
+
+
+def package_skills(output_dir=None, root=None):
+    """Build one self-contained ZIP per skill (SKILL.md at the archive root).
+
+    `{{TOOLKIT_ROOT}}` becomes `.` so a marketplace install needs no global
+    toolkit install. Nothing is written unless every skill passes validation.
+    """
+    root = Path(root or ROOT).resolve()
+    output_dir = Path(output_dir or root / "dist" / "skills").resolve()
+    if set(SKILLS) - set(SKILL_BUNDLES):
+        raise ValueError("No bundle definition for: "
+                         + ", ".join(sorted(set(SKILLS) - set(SKILL_BUNDLES))))
+    issues, pending = [], []
+    for name in SKILLS:
+        skill_md = root / "skills" / name / "SKILL.md"
+        if not skill_md.is_file():
+            issues.append(f"Missing skill: skills/{name}/SKILL.md")
+            continue
+        source = skill_md.read_text(encoding="utf-8-sig")
+        if not re.search(rf"(?m)^name:\s*{re.escape(name)}\s*$", source):
+            issues.append(f"Frontmatter name mismatch in skills/{name}/SKILL.md")
+        text = source.replace("{{TOOLKIT_ROOT}}", ".")
+        if "TOOLKIT_ROOT" in text:
+            issues.append(f"Unresolved toolkit placeholder in skills/{name}/SKILL.md")
+        if root.as_posix() in text:
+            issues.append(f"Absolute installation path in skills/{name}/SKILL.md")
+        entries = [("SKILL.md", text.encode("utf-8"))]
+        for relative in SKILL_BUNDLES[name]:
+            path = root / relative
+            if not path.is_file():
+                issues.append(f"Missing bundled asset for {name}: {relative}")
+                continue
+            entries.append((relative, path.read_bytes()))
+        for relative, data in entries:
+            try:
+                packaged_text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            issues.extend(text_issues(f"{name}/{relative}", packaged_text))
+        pending.append((name, entries))
+    if issues:
+        raise ValueError("\n".join(issues))
+    results = []
+    for name, entries in pending:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for relative, data in entries:
+                # Fixed metadata keeps the archive byte-identical between runs.
+                info = zipfile.ZipInfo(relative, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                archive.writestr(info, data)
+        payload = buffer.getvalue()
+        archive_path = output_dir / f"{name}.zip"
+        atomic_write(archive_path, payload)
+        results.append({"skill": name, "archive": str(archive_path), "files": len(entries),
+                        "bytes": len(payload), "sha256": sha(payload)})
+    return {"output_dir": str(output_dir), "skills": results,
+            "files": sum(item["files"] for item in results)}
 
 
 def make_release(output):
@@ -370,6 +450,8 @@ def main():
     project = sub.add_parser("new-project")
     project.add_argument("directory", type=Path)
     sub.add_parser("check-release")
+    packaging = sub.add_parser("package-skills", help="Build one standalone ZIP per skill for skill marketplaces")
+    packaging.add_argument("--output-dir", type=Path, default=ROOT / "dist" / "skills")
     release = sub.add_parser("release")
     release.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -389,6 +471,8 @@ def main():
             result = new_project(args.directory)
         elif args.command == "release":
             result = make_release(args.output)
+        elif args.command == "package-skills":
+            result = package_skills(args.output_dir)
         else:
             issues = release_issues()
             result = {"passed": not issues, "issues": issues, "files": len(public_paths())}

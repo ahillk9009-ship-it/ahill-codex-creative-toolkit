@@ -4,6 +4,18 @@
 
 이 문서는 공유본 코드의 재현 가능한 검사와 Adobe 앱에서 필요한 검사를 구분합니다.
 
+## 0.1.3 검증 (2026-12-07)
+
+Linux 환경에서 Python 검사 46개, Node 검사 22개, `check-release`, `package-skills`, `bash -n setup.sh`를 통과했습니다. 0.1.2까지의 검사에 다음을 더했습니다.
+
+- 스킬 4개가 각각 `SKILL.md`를 최상단에 두는 독립 ZIP으로 만들어지고, `{{TOOLKIT_ROOT}}`가 `.`로 바뀐 뒤 남지 않으며, SKILL.md의 상대 링크가 모두 ZIP 안에서 풀리는지.
+- 같은 입력으로 다시 만들면 같은 SHA-256이 나오는지, 압축 전에 자격 증명·개인 홈 경로·절대 설치 경로·빠진 첨부 파일을 거부하고 아무 파일도 쓰지 않는지.
+- `scripts/fill_handoff.py`가 ffprobe JSON에서 해상도·유리 프레임레이트·길이·색 공간·오디오 샘플레이트만 채우고 나머지를 `null`로 두는지, 0/0 프레임레이트와 스트림 누락을 처리하는지, 실제 ffmpeg로 만든 1초 클립을 ffprobe로 읽는지.
+- `setup.sh`가 문법 검사를 통과하고, 모르는 프로필을 거부하며, `--dry-run`에서 파일을 쓰지 않고 stdout에 계획만 출력하는지.
+- 압축을 풀은 `ahill-creative-handoff`에서 `toolkit.py new-project`와 `fill_handoff.py`가, `ahill-work-memory`에서 `memory.py save/search`가 전체 설치 없이 동작하는지(수동 확인).
+
+Windows에서의 재실행과 실제 Adobe 편집·저장·출력, Agensi 같은 마켓플레이스 등록 화면은 검증하지 않았습니다.
+
 ## 0.1.2 수정 검증 (2026-09-10)
 
 Windows에서 Python 검사 28개, Node 검사 22개를 통과했습니다. 제공된 0.1.1 자료의 설치 재시도·조회 분리·토큰 검사 개선에 다음 검사를 더했습니다.

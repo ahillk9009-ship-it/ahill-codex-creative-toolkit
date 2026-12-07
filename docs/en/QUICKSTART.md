@@ -22,6 +22,13 @@ The installer resolves your home directory. Reinstalling preserves identical fil
 
 Version 0.1.2 records installation intent before copying files. Rerun the same command after an interrupted write to resume; edits made by the user after interruption remain protected. It cannot automatically adopt a failed 0.1.0 directory that has no installation record.
 
+On macOS and Linux, `setup.sh` takes the same profiles as `setup.ps1`. Preview the plan with `--dry-run` first.
+
+```bash
+./setup.sh --profile full --dry-run
+./setup.sh --profile full
+```
+
 ```powershell
 python toolkit.py install --profile adobe --target "$HOME/Tools/ahill-toolkit" --skills-home "$HOME/.agents/skills"
 ```
