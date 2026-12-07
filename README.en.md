@@ -8,7 +8,7 @@ This toolkit packages a personal Windows video and design workflow so others can
 
 > Korean and English guides · Windows first · Python 3.11+ · No API key needed for core features
 
-**v0.1.2:** Adds interrupted-install recovery, installed-path detection, independent Premiere observation/wait requests and owner-checked cancellation. Timed-out edits block later edits until their completion is confirmed. [Changelog](CHANGELOG.md) · [Update an existing installation](docs/en/QUICKSTART.md#update-an-existing-installation)
+**v0.1.3:** Adds `package-skills`, which turns each of the four skills into a standalone ZIP, per-skill workflow recipes, `scripts/fill_handoff.py` for filling handoff metadata from ffprobe, and `setup.sh` for macOS and Linux. [Changelog](CHANGELOG.md) · [Update an existing installation](docs/en/QUICKSTART.md#update-an-existing-installation)
 
 ## What's included
 
@@ -41,6 +41,12 @@ Alternatively, use the PowerShell wrapper:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Profile full
+```
+
+On macOS and Linux, use the shell wrapper with the same profiles:
+
+```bash
+./setup.sh --profile full            # preview first with --dry-run
 ```
 
 The default code directory is `~/.codex/tooling/ahill-toolkit` and the skill directory is `~/.agents/skills`. If you set `CODEX_HOME`, the code directory follows it. Basic installation does not modify existing model settings, project instructions or MCP registrations.

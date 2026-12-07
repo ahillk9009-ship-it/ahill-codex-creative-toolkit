@@ -8,7 +8,7 @@
 
 > 한국어·영어 안내 · Windows 우선 · Python 3.11+ · 핵심 기능은 API 키 없이 실행
 
-**v0.1.2:** 설치 중단 후 재시도, 사용자 지정 설치 경로 인식, Premiere 조회·대기 분리와 취소 소유권 검사를 개선했습니다. 편집 응답이 타임아웃되면 실제 완료가 확인될 때까지 후속 편집을 막습니다. [변경 이력](CHANGELOG.md) · [기존 설치 업데이트](docs/QUICKSTART.md#기존-설치-업데이트)
+**v0.1.3:** 스킬 4개를 각각 단독으로 쓸 수 있는 ZIP으로 묶는 `package-skills`, 스킬마다 바로 따라 하는 작업 레시피, ffprobe로 인계 규격을 채우는 `scripts/fill_handoff.py`, macOS·Linux용 `setup.sh`를 추가했습니다. [변경 이력](CHANGELOG.md) · [기존 설치 업데이트](docs/QUICKSTART.md#기존-설치-업데이트)
 
 ## 무엇이 들어 있나요?
 
@@ -42,6 +42,12 @@ python toolkit.py doctor
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Profile full
+```
+
+macOS·Linux에서는 같은 프로필을 쓰는 셸 스크립트를 사용합니다.
+
+```bash
+./setup.sh --profile full            # 미리 보기: --dry-run
 ```
 
 설치 위치는 기본적으로 `~/.codex/tooling/ahill-toolkit`, 스킬 위치는 `~/.agents/skills`입니다. `CODEX_HOME`을 지정했다면 코드 설치 위치도 그 아래로 바뀝니다. 기존 작업 지침, 모델 설정, MCP 설정은 기본 설치 단계에서 변경하지 않습니다.

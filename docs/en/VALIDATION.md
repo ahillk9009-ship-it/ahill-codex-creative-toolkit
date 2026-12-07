@@ -4,6 +4,18 @@
 
 This guide distinguishes reproducible package checks from checks that require actual Adobe applications.
 
+## Version 0.1.3 checks (2026-12-07)
+
+On Linux, 46 Python and 22 Node tests passed, together with `check-release`, `package-skills` and `bash -n setup.sh`. New coverage on top of 0.1.2:
+
+- Each of the four skills becomes a standalone ZIP with `SKILL.md` at the archive root, no remaining `{{TOOLKIT_ROOT}}`, and every `.`-relative link in `SKILL.md` resolving inside the ZIP.
+- Rebuilding from identical input yields the same SHA-256, and packaging refuses credentials, personal home paths, absolute installation paths and missing bundled assets before writing anything.
+- `scripts/fill_handoff.py` fills only resolution, rational frame rate, duration, colour space and audio sample rate from ffprobe JSON, leaves the rest `null`, handles `0/0` frame rates and missing streams, and measures a generated one-second clip with a real ffprobe.
+- `setup.sh` passes a syntax check, rejects an unknown profile, and writes nothing in `--dry-run` (the plan is the only stdout).
+- Manual smoke test: an unzipped `ahill-creative-handoff` runs `toolkit.py new-project` and `fill_handoff.py`, and an unzipped `ahill-work-memory` runs `memory.py save/search`, all without a full installation.
+
+Not verified: a Windows rerun, actual Adobe editing/saving/rendering, and a marketplace listing screen such as Agensi.
+
 ## Version 0.1.2 checks (2026-09-10)
 
 On Windows, 28 Python and 22 Node tests passed. In addition to the supplied 0.1.1 installer recovery, observation separation and token validation fixes, regression coverage checks:

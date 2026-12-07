@@ -28,3 +28,48 @@ available; numeric loudness measurements are not a listening review.
 
 Apply design/typography/motion skills only when their scope fits the deliverable.
 Record source attribution and asset licensing in the project brief.
+
+## Workflow recipes
+
+Paths below assume `{{TOOLKIT_ROOT}}`; in a standalone skill folder the same
+files sit in the same folder tree as `SKILL.md`, so `{{TOOLKIT_ROOT}}` resolves
+to `.`.
+
+### 1. Measure the source and fill handoff.json
+
+    ffprobe -v error -print_format json -show_streams -show_format "<source>.mp4" > /tmp/probe.json
+    python "{{TOOLKIT_ROOT}}/scripts/fill_handoff.py" --probe /tmp/probe.json \
+        --template "{{TOOLKIT_ROOT}}/templates/handoff.json" \
+        --slug sample-shorts-vlog --output handoff.json
+
+`--media "<source>.mp4"` runs ffprobe directly when it is on PATH. The helper
+records width, height, rational frame rate, duration, colour space and audio
+sample rate, and leaves anything it could not measure as `null`. It never sets
+`verification` to true: visual, audio and approval checks stay false until a
+person performs them. Compare the output against the brief before trusting it;
+rotation metadata or an odd container can leave resolution unset.
+
+### 2. PSD -> AE -> Premiere asset checklist
+
+| Stage | Keep | Check before handing on |
+|---|---|---|
+| Photoshop | layered PSD, named groups | layer bounds and text are editable, no flattened master, preview exported |
+| After Effects | AEP plus linked footage | comp size and fps match handoff.json, alpha channel present when required, still frame rendered |
+| Premiere | PRPROJ with the duplicated sequence | sequence settings match fps/resolution, no offline media, captions/markers present |
+| Delivery | review MP4 + editable master | duration and audio sample rate match handoff.json, export played once after approval |
+
+### 3. Handoff review pass
+
+1. Open the review export and read it (do not infer quality from the render log).
+2. Check text legibility at the target size, safe areas for vertical crops, and
+   audio balance by listening.
+3. Fill `verification` only for what was actually performed, with the file
+   name and date.
+4. List unresolved items as `null` fields or open questions; do not present an
+   unmeasured value as verified.
+
+### 4. Sample files
+
+`{{TOOLKIT_ROOT}}/templates/examples/shorts-vlog-brief.md` and
+`shorts-vlog-handoff.json` show a filled pair with synthetic values only.
+Copy them into a new project and replace every value.

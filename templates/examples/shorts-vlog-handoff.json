@@ -1,0 +1,18 @@
+{
+  "project_slug": "sample-shorts-vlog",
+  "source_app": "Adobe Premiere Pro",
+  "destination_app": "Adobe Premiere Pro",
+  "width": 1080,
+  "height": 1920,
+  "fps": { "numerator": 30000, "denominator": 1001 },
+  "duration_seconds": 28.762,
+  "color_space": "bt709",
+  "alpha_required": false,
+  "audio_sample_rate": 48000,
+  "editable_master": "06_premiere/sample-shorts-vlog.prproj",
+  "review_export": "08_exports/sample-shorts-vlog-review.mp4",
+  "source_references": [
+    { "label": "예시 촬영본 A", "path": "01_references/sample-a.mp4", "date": "2026-01-05", "usage": "촬영·사용 허가 확인" }
+  ],
+  "verification": { "metadata": true, "visual": false, "audio_listened": false }
+}
