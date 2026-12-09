@@ -8,7 +8,7 @@ This toolkit packages a personal Windows video and design workflow so others can
 
 > Korean and English guides · Windows first · Python 3.11+ · No API key needed for core features
 
-**v0.1.3:** Adds `package-skills`, which turns each of the four skills into a standalone ZIP, per-skill workflow recipes, `scripts/fill_handoff.py` for filling handoff metadata from ffprobe, and `setup.sh` for macOS and Linux. [Changelog](CHANGELOG.md) · [Update an existing installation](docs/en/QUICKSTART.md#update-an-existing-installation)
+**v0.1.4:** Adds `scripts/premiere_xml_cut.py`, which cuts and ripples a Premiere Pro FCP7 XML sequence locally in one pass. Large cuts and silence removal go through the XML round trip; effects, `.mogrt` captions and the final render continue through the existing UXP MCP. [Changelog](CHANGELOG.md) · [Adobe integrations](docs/en/ADOBE.md#first-pass-cut-with-an-fcp7-xml-round-trip-v014) · [Update an existing installation](docs/en/QUICKSTART.md#update-an-existing-installation)
 
 ## What's included
 

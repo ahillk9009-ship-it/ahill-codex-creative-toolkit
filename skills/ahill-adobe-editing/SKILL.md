@@ -75,7 +75,64 @@ cannot confirm.
 3. Verify by reading layer names/bounds back and exporting a preview to look at.
 4. Save PSD unchanged in structure; hand off the layered PSD plus the preview.
 
-### 4. Connection loss or timeout
+### 4. Premiere: first-pass cut through an FCP7 XML round trip
+
+Use this instead of a per-clip MCP `lift`/close-gap loop when the edit has
+many cuts, silence removal or a large select. It works on the sequence
+playlist only and finishes in seconds. It is a first-pass tool: FCP7 XML can
+lose Motion Graphics (`.mogrt`), some Premiere effects and speed ramps, so run
+it before effects and captions are applied. Finish those with the MCP recipes.
+
+1. Export only the target sequence: `export_as_fcp_xml` through the
+   installed `ahill_premiere` bridge (or File > Export > Final Cut Pro XML),
+   and dismiss Premiere's Translation Report if it appears. Keep the exported
+   file; it is the reference.
+2. Read the sequence before changing it:
+
+   ```bash
+   python {{TOOLKIT_ROOT}}/scripts/premiere_xml_cut.py --inspect sequence.xml
+   ```
+
+   Check `rate` (`timebase`, `ntsc`), resolution, duration, track/clip counts
+   and `risks`. A non-empty `motion_graphics`, `time_remap`, `effects` or
+   `nested_sequences` list means the sequence is past the first-pass stage.
+3. Turn silence detection or review notes into ranges. Seconds are rounded to
+   the nearest whole frame; use `--unit frame` (or a JSON ranges file with
+   `"unit": "frame"`) when the source is frame-accurate:
+
+   ```bash
+   python {{TOOLKIT_ROOT}}/scripts/premiere_xml_cut.py sequence.xml \
+     --output sequence_cut.xml --cut-ranges "12.4-13.1,40.2-41.9" --dry-run
+   ```
+
+   `--keep-ranges` keeps only the listed selects; `--ranges-file` accepts
+   `{"unit": "frame", "ranges": [[start, end]]}` or a `"keep"` list. Add
+   `--unit frame` for `--cut-ranges`/`--keep-ranges` in frames.
+4. Run the same command without `--dry-run`, then confirm the JSON summary:
+   new duration, clip counts, `transitions.dropped` and `markers.dropped`.
+   The original XML is never overwritten, and the sequence name gets `--suffix`
+   (default `_cut`) so a re-import cannot replace the source sequence.
+5. Import the new XML with `import_fcp_xml` (`mode=into_open_project`) or
+   File > Import. Verify the `_cut` sequence exists, its duration matches, the
+   media is online, and audio stays in sync at each cut.
+6. Only then continue with effects, `.mogrt` captions, colour and the final
+   export through the MCP recipes. Do not round-trip the sequence again after
+   those are applied.
+
+Rules that keep the round trip safe:
+
+- A cut that crosses a variable-speed, freeze or reversed Time Remap clip is
+  refused with the clip name; cut around it or finish that clip through MCP.
+- Transitions and markers that fall inside a removed range are dropped and
+  counted. A transition that only touches a cut boundary may also be dropped;
+  re-create it in Premiere or the MCP pass.
+- Ranges are computed in integer frames; video and audio tracks share one
+  timeline map, so sync does not drift. Do not hand-edit `start`/`end` in the
+  output XML afterwards.
+- Import the output once. Importing the same `_cut` XML twice creates duplicate
+  sequences in the open project.
+
+### 5. Connection loss or timeout
 
 1. Inspect project/sequence state before retrying any mutation; the edit may
    already have run.

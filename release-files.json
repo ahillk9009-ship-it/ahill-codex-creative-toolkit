@@ -60,6 +60,7 @@
     "memory/requirements-semantic.txt",
     "release-files.json",
     "scripts/fill_handoff.py",
+    "scripts/premiere_xml_cut.py",
     "setup.ps1",
     "setup.sh",
     "skills/ahill-adobe-editing/SKILL.md",
@@ -75,6 +76,7 @@
     "tests/semantic_smoke.py",
     "tests/test_memory.py",
     "tests/test_toolkit.py",
+    "tests/test_xml_cut.py",
     "toolkit.py"
   ]
 }

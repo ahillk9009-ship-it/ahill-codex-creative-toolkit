@@ -1,5 +1,29 @@
 # Changelog / 변경 이력
 
+## 0.1.4 — 2026-12-09
+
+### 한국어
+
+- `scripts/premiere_xml_cut.py`를 추가했습니다. Premiere Pro가 내보낸 FCP7 XML(xmeml v4/v5) 시퀀스를 표준 라이브러리만으로 읽어, 지정 구간을 정수 프레임 단위로 자르고 남은 클립을 앞으로 당겨(리플) 새 XML로 씁니다. 대량 컷·무음 제거·빈칸 닫기를 MCP 편집 루프 없이 한 번에 처리하는 1차 가편용입니다.
+- `--inspect`는 해상도, `rate`(`timebase`, `ntsc`), 총 길이, 비디오·오디오 트랙/클립 수와 함께 모션 그래픽(`.mogrt`), Time Remap, 복합 이펙트, 중첩 시퀀스, 멀티캠, 조정 레이어, 프레임레이트 불일치, 오프라인 참조, 트랜지션을 JSON 경고로 보고합니다.
+- `--cut-ranges`, `--keep-ranges`, `--ranges-file`(초 또는 프레임, JSON)로 구간을 받고, `--dry-run`은 파일을 쓰지 않은 채 결과 요약(원본→결과 클립 수, 단축 길이, 경고)을 출력합니다. 입력 XML은 덮어쓰지 않으며, 출력이 이미 있으면 `--overwrite` 없이는 중단합니다. 시퀀스 이름에는 `--suffix`(기본 `_cut`)가 붙습니다.
+- `timebase`/`ntsc`, `<file id>`, `<pathurl>`(Windows 경로·한글 파일명의 퍼센트 인코딩 포함)을 그대로 보존합니다. 비디오·오디오 트랙이 하나의 정수 프레임 타임라인 매핑을 쓰므로 컷 지점의 A/V 싱크가 밀리지 않고, `pproTicksIn/Out`도 같은 비율로 갱신합니다. 링크드 클립 `<link>`는 새 조각 ID로 다시 묶고, 짝을 찾지 못한 조각은 링크 없이 정확한 위치에 둡니다. 마커·트랜지션은 유지되는 구간만 이동하고 빠진 것은 개수로 보고합니다.
+- 가변 속도·프리즈·역재생 Time Remap 클립을 가로지르는 컷은 클립 이름과 함께 거부합니다. 일정 배속(예: 200%)은 소스 in/out을 비율에 맞춰 분할합니다.
+- `skills/ahill-adobe-editing`에 하이브리드 레시피를 추가했습니다. 1차 가편은 XML 왕복으로, 효과·`.mogrt` 자막·색보정·최종 출력은 기존 `ahill_premiere` UXP MCP로 이어갑니다. `docs/ADOBE.md`와 `docs/en/ADOBE.md`에 사용법과 주의사항을, `release-files.json`·`SKILL_BUNDLES`·`package-skills`에 새 스크립트와 테스트를 반영했습니다.
+- 자동 검사: Python 64개, Node 22개 통과, `check-release`(77개 파일, 이슈 0건), `package-skills`(4개 ZIP, 22개 파일). 24/29.97 NTSC/59.94, 다중 비디오·오디오 트랙, 한글 `pathurl`, 마커·트랜지션·생성 아이템, 위험 요소 감지, 300컷 성능(1,200클립 → 1,800조각, 0.17~0.19초, Linux)을 포함합니다.
+- 남은 한계: 실제 Premiere Pro에서의 재임포트·재생·오디오 확인은 이 환경에서 하지 못했습니다. FCP7 XML이 담지 못하는 효과·`.mogrt`·일부 멀티캠 구조는 왕복 후 유지되지 않으며, VFR 휴대폰 원본은 XML 내보내기 전에 CFR로 변환하는 편이 안전합니다.
+
+### English
+
+- Adds `scripts/premiere_xml_cut.py`, which reads a Premiere Pro FCP7 XML (xmeml v4/v5) sequence using only the standard library, removes or keeps ranges in whole frames, ripples the remaining clips and writes a new XML. It is a first-pass tool for large cuts, silence removal and gap closing without an MCP edit loop.
+- `--inspect` reports resolution, `rate` (`timebase`, `ntsc`), duration, video/audio track and clip counts, plus JSON warnings for Motion Graphics (`.mogrt`), Time Remap, other effects, nested sequences, multicam, adjustment layers, mixed frame rates, offline references and transitions.
+- `--cut-ranges`, `--keep-ranges` and `--ranges-file` accept seconds or frames (JSON), and `--dry-run` reports the result (clips before/after, removed length, warnings) without writing. The input XML is never overwritten; an existing output requires `--overwrite`, and the sequence name gets `--suffix` (default `_cut`).
+- Preserves `timebase`/`ntsc`, `<file id>` and `<pathurl>` (including Windows paths and percent-encoded Korean file names). Video and audio tracks share one integer-frame timeline map, so A/V sync cannot drift at a cut; `pproTicksIn/Out` are updated at the same ratio. Linked clips get rebuilt `<link>` blocks with new piece ids, and pieces without a partner stay unlinked in the correct position. Markers and transitions are remapped when kept and counted when dropped.
+- A cut crossing a variable-speed, freeze or reversed Time Remap clip is refused with the clip name; constant speed (for example 200%) splits source in/out by the same ratio.
+- Adds a hybrid recipe to `skills/ahill-adobe-editing`: first-pass cutting through the XML round trip, then effects, `.mogrt` captions, colour and the final render through the existing `ahill_premiere` UXP MCP. Documents usage and cautions in `docs/ADOBE.md` and `docs/en/ADOBE.md`, and registers the new script and test in `release-files.json`, `SKILL_BUNDLES` and `package-skills`.
+- Automated coverage: 64 Python and 22 Node tests, `check-release` (77 files, 0 issues) and `package-skills` (4 ZIPs, 22 files). Covers 24/29.97 NTSC/59.94, multiple video and audio tracks, Korean `pathurl`, markers, transitions, generator items, risk detection and a 300-cut run (1,200 clips to 1,800 pieces in 0.17-0.19 s on Linux).
+- Limits: re-import, playback and audio checks in a real Premiere Pro were not possible in this environment. Effects, `.mogrt` and some multicam structures that FCP7 XML cannot carry do not survive the round trip, and VFR phone footage is safer conformed to CFR before export.
+
 ## 0.1.3 — 2026-12-07
 
 ### 한국어
