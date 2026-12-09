@@ -61,6 +61,36 @@ node "$toolkitRoot/adobe/premiere/launcher.mjs" --check
 
 `recoveryRequired: true` means edits remain fenced even if state queries succeed; the command exits with code 1. If no service is listening, this check can start the shared service for this installation. Restart an existing service after an update so it loads the new code.
 
+## First-pass cut with an FCP7 XML round trip (v0.1.4)
+
+Large cuts, silence removal and gap closing are computed locally in one pass instead of an MCP edit loop. Export only the target sequence as **Final Cut Pro XML**, run `scripts/premiere_xml_cut.py` to write a new XML, and import it again. The MCP bridge is used only for export (`export_as_fcp_xml`) and import (`import_fcp_xml`); effects, captions and the final render continue through the existing `ahill_premiere` path (commands below run from the toolkit root).
+
+```bash
+# 1) Sequence facts and round-trip risks
+python scripts/premiere_xml_cut.py --inspect sequence.xml
+
+# 2) Preview in seconds, then write the cut
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --cut-ranges "12.4-13.1,40.2-41.9" --dry-run
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --cut-ranges "12.4-13.1,40.2-41.9"
+
+# Exact frames, keep-only ranges, or a JSON ranges file
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --keep-ranges "0-72,120-480" --unit frame
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --ranges-file ranges.json
+```
+
+`ranges.json` is `{"unit": "sec|frame", "ranges": [[start, end], ...]}`, or a `"cut"`/`"keep"` list. Seconds are rounded to the nearest whole frame.
+
+- `--inspect` reports resolution, `rate` (`timebase`, `ntsc`), duration, video/audio track and clip counts, plus JSON warnings for Motion Graphics (`.mogrt`), Time Remap, other effects, nested sequences, multicam, adjustment layers and transitions.
+- The input XML is never overwritten. An existing output stops the run unless `--overwrite` is given, and the sequence name gets `--suffix` (default `_cut`) so a re-import cannot replace the source sequence.
+- `timebase`/`ntsc`, `<file id>` and `<pathurl>` (including Windows paths and percent-encoded Korean file names) are preserved byte for byte, and every edit is computed in whole frames. Video and audio tracks share one timeline map, so sync does not drift at a cut. Linked clips get new `<link>` blocks pointing at the new clip ids; pieces without a partner stay unlinked but in the correct position.
+- **Do not round-trip after effects, `.mogrt` or colour work are applied.** This is a first-pass tool. Exporting a sequence with unrepresentable effects can open Premiere's Translation Report; dismiss it before MCP commands continue.
+- A cut crossing a variable-speed, freeze or reversed Time Remap clip is refused with the clip name; cut around it or finish that clip through MCP. Transitions and markers inside a removed range are dropped and counted in the summary.
+- A `mixed_rate` warning from `--inspect` means the clip rate differs from the sequence rate. Conform the source to the sequence rate before export to avoid a one-frame drift at a cut; VFR phone footage is safer converted to CFR before the XML export.
+
 ## After Effects
 
 Install the panel using [after-effects-mcp](https://github.com/JUNKDOGE-JOE/after-effects-mcp), then register the actual path to its installed `host/stdio-shim.js`:

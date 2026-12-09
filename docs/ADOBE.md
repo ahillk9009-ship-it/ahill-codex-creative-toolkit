@@ -62,6 +62,36 @@ node "$toolkitRoot/adobe/premiere/launcher.mjs" --check
 
 `recoveryRequired: true`이면 상태 조회가 성공해도 편집 차단이 남아 있다는 뜻이며 종료 코드는 1입니다. 기존 연결이 없으면 이 명령은 해당 설치의 공유 서비스를 시작할 수 있습니다. 업데이트 후에는 기존 서비스가 새 코드를 읽도록 재시작해야 합니다.
 
+## FCP7 XML 왕복 1차 가편 (v0.1.4)
+
+대량 컷·무음 제거·빈칸 닫기를 MCP 편집 루프 대신 로컬에서 한 번에 계산합니다(아래 명령은 툴킷 루트 기준). 프리미어에서 대상 시퀀스만 **Final Cut Pro XML**로 내보낸 뒤, `scripts/premiere_xml_cut.py`로 새 XML을 만들고 다시 불러옵니다. MCP는 XML 내보내기(`export_as_fcp_xml`)·가져오기(`import_fcp_xml`) 두 번만 쓰고, 효과·자막·최종 출력은 기존 `ahill_premiere` 경로로 이어갑니다.
+
+```bash
+# 1) 시퀀스 상태와 유실 위험 확인
+python scripts/premiere_xml_cut.py --inspect sequence.xml
+
+# 2) 자를 구간(초)으로 결과 미리보기 → 실제 파일 생성
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --cut-ranges "12.4-13.1,40.2-41.9" --dry-run
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --cut-ranges "12.4-13.1,40.2-41.9"
+
+# 프레임 단위, 남길 구간만 지정, JSON 구간 파일
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --keep-ranges "0-72,120-480" --unit frame
+python scripts/premiere_xml_cut.py sequence.xml --output sequence_cut.xml \
+  --ranges-file ranges.json
+```
+
+`ranges.json`은 `{"unit": "sec|frame", "ranges": [[시작, 끝], ...]}` 또는 `{"unit": "frame", "keep": [...]}`, `{"cut": [...]}` 형식입니다. 초 값은 가장 가까운 정수 프레임으로 반올림합니다.
+
+- `--inspect`는 해상도, `rate`(`timebase`, `ntsc`), 총 길이, 비디오·오디오 트랙/클립 수와 함께 모션 그래픽(`.mogrt`), Time Remap, 복합 이펙트, 중첩 시퀀스, 멀티캠, 조정 레이어, 트랜지션을 JSON 경고로 보고합니다.
+- 원본 XML은 절대 덮어쓰지 않습니다. 출력이 이미 있으면 `--overwrite` 없이는 중단하고, 시퀀스 이름에는 `--suffix`(기본 `_cut`)가 붙어 재임포트 시 기존 시퀀스와 구분됩니다.
+- `timebase`/`ntsc`와 `<file id>`, `<pathurl>`(Windows 경로·한글 파일명의 퍼센트 인코딩 포함)을 그대로 보존하고, 모든 계산은 정수 프레임으로 합니다. 비디오·오디오 트랙이 같은 타임라인 매핑을 쓰므로 컷 지점의 싱크가 밀리지 않습니다. 링크드 클립의 `<link>`는 새 클립 ID로 다시 묶고, 짝을 찾지 못한 조각은 링크 없이 정확한 위치에 남깁니다.
+- **효과·`.mogrt`·색보정을 얹은 뒤에는 왕복하지 마세요.** 이 스크립트는 1차 가편 전용입니다. 효과가 있는 시퀀스를 내보내면 Premiere가 Translation Report 창을 띄울 수 있으며, 닫은 뒤에 MCP 명령이 진행됩니다.
+- 가변 속도·프리즈·역재생 Time Remap 클립을 가로지르는 컷은 클립 이름과 함께 거부됩니다. 해당 클립을 피해서 자르거나 MCP 단계에서 처리하세요. 컷 구간에 걸친 트랜지션·마커는 삭제되고 요약에 개수로 표시됩니다.
+- `--inspect`에 `mixed_rate` 경고가 나오면 클립 프레임레이트가 시퀀스와 다릅니다. 컷 지점의 1프레임 밀림을 피하려면 해당 소스를 시퀀스 레이트로 맞춘 뒤 내보내세요. VFR 휴대폰 원본도 XML 내보내기 전에 CFR로 변환하는 편이 안전합니다.
+
 ## After Effects
 
 [after-effects-mcp](https://github.com/JUNKDOGE-JOE/after-effects-mcp)의 설치 안내로 패널을 설치합니다. 설치된 `host/stdio-shim.js`의 실제 경로를 등록합니다.

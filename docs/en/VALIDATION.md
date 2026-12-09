@@ -4,6 +4,20 @@
 
 This guide distinguishes reproducible package checks from checks that require actual Adobe applications.
 
+## Version 0.1.4 checks (2026-12-09)
+
+On Linux, 64 Python and 22 Node tests passed, together with `check-release` (77 files, 0 issues) and `package-skills` (4 ZIPs, 22 files). New coverage on top of 0.1.3:
+
+- 24 fps, 29.97 fps NTSC (`ntsc=TRUE`) and 59.94 fps sequences retain `timebase`/`ntsc`, and second ranges convert to the nearest whole frame.
+- Linked clips on multiple video and audio tracks split at the same points, keep exact timeline positions and source in/out, and every `<link>` names an existing clip id; linked pieces share one time range.
+- The input XML bytes never change, the sequence name gets `_cut`, and an existing output is preserved unless `--overwrite` is given.
+- A Windows path with percent-encoded Korean file name in `pathurl` is identical in the output.
+- `--inspect` detects `.mogrt`, Time Remap (variable and constant), other effects, nested sequences, multicam, transitions and mixed frame rates. A cut crossing a variable-speed Time Remap clip is refused; a constant 200% clip splits source in/out by the same ratio.
+- Markers, transitions and generator items follow the ripple, and dropped markers/transitions are counted.
+- 300 cut ranges over 1,200 clips (600 video + 600 audio) produced 1,800 pieces in 0.17-0.19 s (three runs, Linux).
+
+Not verified: re-import, playback and audio checks in a real Premiere Pro, a Windows rerun, and whether effects, `.mogrt` or multicam structures that FCP7 XML cannot carry survive in the host.
+
 ## Version 0.1.3 checks (2026-12-07)
 
 On Linux, 46 Python and 22 Node tests passed, together with `check-release`, `package-skills` and `bash -n setup.sh`. New coverage on top of 0.1.2:

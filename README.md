@@ -8,7 +8,7 @@
 
 > 한국어·영어 안내 · Windows 우선 · Python 3.11+ · 핵심 기능은 API 키 없이 실행
 
-**v0.1.3:** 스킬 4개를 각각 단독으로 쓸 수 있는 ZIP으로 묶는 `package-skills`, 스킬마다 바로 따라 하는 작업 레시피, ffprobe로 인계 규격을 채우는 `scripts/fill_handoff.py`, macOS·Linux용 `setup.sh`를 추가했습니다. [변경 이력](CHANGELOG.md) · [기존 설치 업데이트](docs/QUICKSTART.md#기존-설치-업데이트)
+**v0.1.4:** Premiere Pro FCP7 XML을 로컬에서 한 번에 컷·리플하는 `scripts/premiere_xml_cut.py`를 추가했습니다. 대량 컷·무음 제거는 XML 왕복으로, 효과·`.mogrt` 자막·최종 출력은 기존 UXP MCP로 이어가는 하이브리드 워크플로우입니다. [변경 이력](CHANGELOG.md) · [Adobe 연결](docs/ADOBE.md#fcp7-xml-왕복-1차-가편-v014) · [기존 설치 업데이트](docs/QUICKSTART.md#기존-설치-업데이트)
 
 ## 무엇이 들어 있나요?
 

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PROFILES = {
     "core": ["ahill-work-memory"],
     "research": ["ahill-work-memory", "ahill-research-browser"],
@@ -30,7 +30,7 @@ SKILLS = ("ahill-adobe-editing", "ahill-creative-handoff", "ahill-research-brows
 # Paths are kept as they are in the repository so `{{TOOLKIT_ROOT}}` can become
 # `.` and every link resolves inside the unzipped skill folder.
 SKILL_BUNDLES = {
-    "ahill-adobe-editing": ("docs/ADOBE.md", "docs/en/ADOBE.md"),
+    "ahill-adobe-editing": ("docs/ADOBE.md", "docs/en/ADOBE.md", "scripts/premiere_xml_cut.py"),
     "ahill-creative-handoff": ("scripts/fill_handoff.py", "templates/AGENTS.md", "templates/edit-brief.md",
                                "templates/handoff.json", "templates/examples/shorts-vlog-brief.md",
                                "templates/examples/shorts-vlog-handoff.json", "toolkit.py"),
